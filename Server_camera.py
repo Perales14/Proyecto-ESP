@@ -5,10 +5,13 @@ import threading
 from pathlib import Path
 from PIL import Image
 import io
+import json
+import csv
 
 app = Flask(__name__)
 UPLOAD_DIR = Path(__file__).with_name("uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
+TELEMETRY_CSV = UPLOAD_DIR / 'telemetry.csv'
 
 PC_UDP_LISTEN_PORT = 4210
 ESP_UDP_COMMAND_PORT = 4211
@@ -41,6 +44,19 @@ def escuchar_telemetria():
             last_esp_ip = addr[0]
             print(f"[UDP] {addr[0]}:{addr[1]} -> {mensaje}")
 
+            # Parsear mensaje plano del ESP a diccionario
+            try:
+                parsed = parse_telemetria_plana(mensaje)
+                parsed['ip'] = addr[0]
+                parsed['port'] = addr[1]
+                parsed['received_at'] = datetime.now().isoformat()
+                # Guardar en CSV
+                append_telemetria_csv(parsed)
+                # Debug: imprimir JSON
+                # print(json.dumps(parsed))
+            except Exception as e:
+                print(f"Error parseando telemetria: {e}")
+
 
 @app.route("/command", methods=["POST"])
 def command():
@@ -51,6 +67,65 @@ def command():
     if enviar_comando_esp(contenido):
         return "Enviado", 200
     return "ESP sin IP conocida", 409
+
+
+def parse_telemetria_plana(mensaje: str) -> dict:
+    # Formato esperado: SENSORES|estado=Idle|temp=10|hum=15|hora=14|min=30|...
+    out = {}
+    parts = mensaje.split('|')
+    if len(parts) == 0:
+        return out
+    # primera parte puede ser etiqueta
+    if parts[0].upper().startswith('SENSORES'):
+        parts = parts[1:]
+
+    for token in parts:
+        if '=' in token:
+            k, v = token.split('=', 1)
+            k = k.strip()
+            v = v.strip()
+            # intentar convertir numericos
+            if v.isdigit():
+                out[k] = int(v)
+            else:
+                try:
+                    out[k] = float(v)
+                except:
+                    out[k] = v
+        else:
+            # token sin '=' lo dejamos como bandera
+            out[token] = True
+    return out
+
+
+def append_telemetria_csv(record: dict):
+    # Asegura archivo CSV con cabeceras
+    fieldnames = list(record.keys())
+    write_header = False
+    if not TELEMETRY_CSV.exists():
+        write_header = True
+
+    # Si el archivo existe, leer cabecera existente y alinear campos
+    if TELEMETRY_CSV.exists():
+        with open(TELEMETRY_CSV, 'r', newline='', encoding='utf-8') as f:
+            reader = csv.reader(f)
+            try:
+                header = next(reader)
+            except StopIteration:
+                header = []
+        # unir campos sin duplicar y mantener orden
+        for k in fieldnames:
+            if k not in header:
+                header.append(k)
+        fieldnames = header
+    # Escribir (append) la fila
+    with open(TELEMETRY_CSV, 'a', newline='', encoding='utf-8') as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        if write_header:
+            writer.writeheader()
+        # Asegurar que todas las keys estén presentes
+        row = {k: record.get(k, '') for k in fieldnames}
+        writer.writerow(row)
 
 # El endpoint '/upload' coincide con el link que pusimos en el ESP32
 @app.route('/upload', methods=['POST'])
