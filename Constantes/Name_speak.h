@@ -11,6 +11,7 @@ namespace ArchivoAudio {
     constexpr const char* POM_INICIO  = "pom_inicio.mp3";
     constexpr const char* POM_FIN     = "pom_fin.mp3";
     constexpr const char* ALARMA_BASE = "alarma_base.mp3";
+    constexpr const char* ALARMA_FIN = "alarma_fin.mp3";
 
     // 3. Reacciones Ambientales [cite: 36, 37, 39, 40]
     constexpr const char* CLIMA_CAL   = "clima_cal.mp3";

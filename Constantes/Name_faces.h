@@ -2,7 +2,7 @@
 enum EstadoEmocional {
   // 1. Estados Base y de Interacción (Fases 1 y 3)
   REPOSO,         // Ojos cerrados, pantalla atenuada, muestra la hora continua[cite: 8, 13].
-  FELIZ,          // Expresión viva usada en saludos y encuentros[cite: 8, 35].
+  FELIZ,//idle    // Expresión viva usada en saludos y encuentros[cite: 8, 35].
   ATENTO,         // Expresión viva al detectar presencia o escuchar[cite: 8, 35].
   DUDOSO,         // Expresión viva durante el procesamiento de información[cite: 8].
   HABLANDO,       // Animación activa al recibir comandos JSON para audio/TTS[cite: 61].
