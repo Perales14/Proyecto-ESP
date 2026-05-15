@@ -3,6 +3,8 @@ from datetime import datetime
 import socket
 import threading
 from pathlib import Path
+from PIL import Image
+import io
 
 app = Flask(__name__)
 UPLOAD_DIR = Path(__file__).with_name("uploads")
@@ -58,17 +60,29 @@ def recibir_foto():
     
     if image_data:
         # Generamos un nombre basado en la hora para que no se sobreescriban
-        # Si prefieres que siempre sea foto.jpg, simplemente cámbialo abajo.
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f'foto_{timestamp}.jpg' 
-        
-        file_path = UPLOAD_DIR / filename
-        with open(file_path, 'wb') as f:
-            f.write(image_data)
-            
-        print(f"[{datetime.now()}] ¡Foto recibida y guardada como {filename}!")
-        url_publica = request.host_url.rstrip('/') + f'/uploads/{filename}'
-        return url_publica, 200
+        filename = f'foto_{timestamp}.jpg'
+
+        # Redimensionar la imagen en Python a 400x272, preservando aspecto y centrando
+        try:
+            img = Image.open(io.BytesIO(image_data)).convert('RGB')
+            target_w, target_h = 400, 272
+            # escalar manteniendo aspecto
+            img.thumbnail((target_w, target_h), Image.LANCZOS)
+            # pegar en fondo negro del tamaño objetivo
+            canvas = Image.new('RGB', (target_w, target_h), (0, 0, 0))
+            x = (target_w - img.width) // 2
+            y = (target_h - img.height) // 2
+            canvas.paste(img, (x, y))
+
+            file_path = UPLOAD_DIR / filename
+            canvas.save(str(file_path), format='JPEG', quality=85)
+            print(f"[{datetime.now()}] Foto recibida, redimensionada y guardada como {filename} ({target_w}x{target_h})")
+            url_publica = request.host_url.rstrip('/') + f'/uploads/{filename}'
+            return url_publica, 200
+        except Exception as e:
+            print(f"Error procesando imagen: {e}")
+            return 'Error procesando imagen', 500
     else:
         print("Petición recibida, pero sin datos de imagen.")
         return 'Sin datos', 400
