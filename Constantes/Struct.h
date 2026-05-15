@@ -5,7 +5,7 @@ struct TelemetriaBMO {
     float humedad;
     uint8_t hora;
     uint8_t minuto;
-    uint8_t UltimaActividad;
+    uint8_t UltimaActividad; //para reposo
 
     // 2. Sensores por Interrupción (Se actualizan instantáneamente por hardware)
     // Se usa 'volatile' porque cambian fuera del flujo normal del programa

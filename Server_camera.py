@@ -16,6 +16,7 @@ TELEMETRY_CSV = UPLOAD_DIR / 'telemetry.csv'
 PC_UDP_LISTEN_PORT = 4210
 ESP_UDP_COMMAND_PORT = 4211
 last_esp_ip = None
+last_telemetry = {}
 
 
 def enviar_comando_esp(comando: str):
@@ -52,8 +53,10 @@ def escuchar_telemetria():
                 parsed['received_at'] = datetime.now().isoformat()
                 # Guardar en CSV
                 append_telemetria_csv(parsed)
-                # Debug: imprimir JSON
-                # print(json.dumps(parsed))
+                # Guardar último registro en memoria
+                global last_telemetry
+                last_telemetry = parsed
+                print(f"✓ {json.dumps(parsed)}")
             except Exception as e:
                 print(f"Error parseando telemetria: {e}")
 
@@ -166,6 +169,41 @@ def recibir_foto():
 @app.route('/uploads/<path:filename>', methods=['GET'])
 def servir_upload(filename):
     return send_from_directory(UPLOAD_DIR, filename)
+
+
+@app.route('/', methods=['GET'])
+def index():
+    # Servir la interfaz de pruebas
+    ui_file = Path(__file__).with_name('test_ui.html')
+    if ui_file.exists():
+        return send_from_directory(ui_file.parent, 'test_ui.html')
+    return "test_ui.html no encontrado", 404
+
+
+@app.route('/api/telemetry', methods=['GET'])
+def api_telemetry():
+    if not last_telemetry:
+        return json.dumps({
+            'estado': 'UNKNOWN',
+            'temp': 0,
+            'hum': 0,
+            'hora': 0,
+            'min': 0,
+            'mov': False,
+            'golpe': False,
+            'wifi': False,
+            'ip': 'N/A',
+            'received_at': datetime.now().isoformat()
+        }), 200, {'Content-Type': 'application/json'}
+    return json.dumps(last_telemetry), 200, {'Content-Type': 'application/json'}
+
+
+@app.route('/api/gallery', methods=['GET'])
+def api_gallery():
+    files = []
+    if UPLOAD_DIR.exists():
+        files = sorted([f.name for f in UPLOAD_DIR.glob('foto_*.jpg')], reverse=True)
+    return json.dumps(files), 200, {'Content-Type': 'application/json'}
 
 if __name__ == '__main__':
     # host='0.0.0.0' expone el servidor a tu red local (esencial para que el ESP32 lo vea)

@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BMO Control - Pruebas ESP32-CAM</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            overflow: hidden;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+        .header p {
+            opacity: 0.9;
+            font-size: 0.95em;
+        }
+        .main {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            padding: 30px;
+        }
+        .panel {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .panel h2 {
+            color: #667eea;
+            font-size: 1.3em;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+        .buttons-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        button {
+            padding: 12px 16px;
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 0.9em;
+        }
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+        .btn-primary:hover {
+            background: #5568d3;
+        }
+        .btn-success {
+            background: #48bb78;
+            color: white;
+        }
+        .btn-success:hover {
+            background: #38a169;
+        }
+        .btn-warning {
+            background: #ed8936;
+            color: white;
+        }
+        .btn-warning:hover {
+            background: #dd6b20;
+        }
+        .btn-danger {
+            background: #f56565;
+            color: white;
+        }
+        .btn-danger:hover {
+            background: #e53e3e;
+        }
+        .input-group {
+            display: flex;
+            gap: 10px;
+        }
+        input[type="text"],
+        input[type="number"] {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            font-size: 0.9em;
+        }
+        input[type="text"]:focus,
+        input[type="number"]:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        .telemetry-box {
+            background: #f7fafc;
+            border-left: 4px solid #667eea;
+            padding: 15px;
+            border-radius: 6px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.85em;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .telemetry-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 0;
+            border-bottom: 1px solid #e0e0e0;
+        }
+        .telemetry-item:last-child {
+            border-bottom: none;
+        }
+        .telemetry-label {
+            font-weight: 600;
+            color: #667eea;
+        }
+        .telemetry-value {
+            color: #2d3748;
+        }
+        .status {
+            padding: 15px;
+            border-radius: 6px;
+            font-weight: 600;
+            text-align: center;
+            margin-bottom: 10px;
+        }
+        .status.online {
+            background: #c6f6d5;
+            color: #22543d;
+            border: 1px solid #9ae6b4;
+        }
+        .status.offline {
+            background: #fed7d7;
+            color: #742a2a;
+            border: 1px solid #fc8181;
+        }
+        .gallery {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            max-height: 600px;
+            overflow-y: auto;
+        }
+        .gallery-item {
+            border-radius: 6px;
+            overflow: hidden;
+            background: #f0f0f0;
+            cursor: pointer;
+            transition: transform 0.2s ease;
+        }
+        .gallery-item:hover {
+            transform: scale(1.05);
+        }
+        .gallery-item img {
+            width: 100%;
+            height: 150px;
+            object-fit: cover;
+            display: block;
+        }
+        .gallery-item-info {
+            padding: 8px;
+            font-size: 0.75em;
+            color: #666;
+            background: #f9f9f9;
+        }
+        @media (max-width: 768px) {
+            .main {
+                grid-template-columns: 1fr;
+            }
+            .buttons-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .spinner {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 2px solid #667eea;
+            border-radius: 50%;
+            border-top-color: transparent;
+            animation: spin 0.8s linear infinite;
+            margin-left: 8px;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🤖 BMO Control Panel</h1>
+            <p>Interfaz de pruebas para ESP32-CAM | UDP Commands & Telemetry</p>
+        </div>
+        
+        <div class="main">
+            <!-- Panel de Control -->
+            <div class="panel">
+                <h2>🎮 Control de Comandos</h2>
+                
+                <div class="status offline" id="statusIndicator">
+                    🔴 ESP32-CAM Offline
+                </div>
+
+                <div>
+                    <h3 style="font-size: 0.95em; color: #667eea; margin-bottom: 10px;">Estados Base</h3>
+                    <div class="buttons-grid">
+                        <button class="btn-primary" onclick="sendCommand('REPOSO')">🌙 REPOSO</button>
+                        <button class="btn-primary" onclick="sendCommand('SALUDAR')">👋 SALUDAR</button>
+                        <button class="btn-success" onclick="sendCommand('FOTO 0')">📷 FOTO (Sin Flash)</button>
+                        <button class="btn-success" onclick="sendCommand('FOTO 1')">📸 FOTO (Con Flash)</button>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 style="font-size: 0.95em; color: #667eea; margin-bottom: 10px;">Timers</h3>
+                    <div class="input-group">
+                        <input type="number" id="pomodoroMin" placeholder="Minutos" value="25" min="1" max="120">
+                        <button class="btn-warning" onclick="sendPomodoro()">⏱️ POMODORO</button>
+                    </div>
+                    <div class="input-group" style="margin-top: 10px;">
+                        <input type="text" id="alarmHora" placeholder="HH:MM" value="14:30">
+                        <button class="btn-danger" onclick="sendAlarm()">⏰ ALARMA</button>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 style="font-size: 0.95em; color: #667eea; margin-bottom: 10px;">Audio</h3>
+                    <div class="input-group">
+                        <input type="text" id="customAudio" placeholder="rep_inicio, pom_inicio, etc." value="rep_inicio">
+                        <button class="btn-primary" onclick="sendHablar()">🔊 HABLAR</button>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 style="font-size: 0.95em; color: #667eea; margin-bottom: 10px;">Comando Personalizado</h3>
+                    <div class="input-group">
+                        <input type="text" id="customCommand" placeholder="ej: REPOSO, FOTO 1, etc.">
+                        <button class="btn-primary" onclick="sendCustomCommand()">➡️ Enviar</button>
+                    </div>
+                </div>
+
+                <button class="btn-primary" onclick="location.reload()" style="width: 100%;">🔄 Refrescar Interfaz</button>
+            </div>
+
+            <!-- Panel de Telemetría -->
+            <div class="panel">
+                <h2>📊 Telemetría en Vivo</h2>
+                
+                <div class="telemetry-box" id="telemetryBox">
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">Estado:</span>
+                        <span class="telemetry-value">--</span>
+                    </div>
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">Temperatura:</span>
+                        <span class="telemetry-value">-- °C</span>
+                    </div>
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">Humedad:</span>
+                        <span class="telemetry-value">-- %</span>
+                    </div>
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">Hora:</span>
+                        <span class="telemetry-value">--:--</span>
+                    </div>
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">Movimiento:</span>
+                        <span class="telemetry-value">No detectado</span>
+                    </div>
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">Golpe:</span>
+                        <span class="telemetry-value">No detectado</span>
+                    </div>
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">WiFi:</span>
+                        <span class="telemetry-value">Desconectado</span>
+                    </div>
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">IP ESP:</span>
+                        <span class="telemetry-value">--</span>
+                    </div>
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">Última actualización:</span>
+                        <span class="telemetry-value" id="lastUpdate">Nunca</span>
+                    </div>
+                </div>
+
+                <h2 style="margin-top: 20px;">📸 Galería de Fotos</h2>
+                <div class="gallery" id="gallery">
+                    <p style="color: #999; text-align: center; grid-column: 1/-1;">Cargando imágenes...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = window.location.origin;
+
+        // Actualizar telemetría cada segundo
+        async function updateTelemetry() {
+            try {
+                const response = await fetch(`${API_BASE}/api/telemetry`);
+                if (!response.ok) throw new Error('No data');
+                
+                const data = await response.json();
+                updateTelemetryDisplay(data);
+                updateStatusIndicator(data);
+            } catch (err) {
+                console.log('Esperando telemetría...', err);
+            }
+        }
+
+        function updateTelemetryDisplay(data) {
+            const box = document.getElementById('telemetryBox');
+            const items = [
+                { label: 'Estado:', value: data.estado || '--' },
+                { label: 'Temperatura:', value: (data.temp !== undefined ? data.temp.toFixed(1) : '--') + ' °C' },
+                { label: 'Humedad:', value: (data.hum !== undefined ? data.hum.toFixed(1) : '--') + ' %' },
+                { label: 'Hora:', value: `${String(data.hora || 0).padStart(2, '0')}:${String(data.min || 0).padStart(2, '0')}` },
+                { label: 'Movimiento:', value: data.mov ? '✅ Detectado' : '❌ No detectado' },
+                { label: 'Golpe:', value: data.golpe ? '⚠️ Detectado' : '❌ No detectado' },
+                { label: 'WiFi:', value: data.wifi ? '✅ Conectado' : '❌ Desconectado' },
+                { label: 'IP ESP:', value: data.ip || '--' },
+                { label: 'Última actualización:', value: new Date(data.received_at).toLocaleTimeString('es-ES') }
+            ];
+
+            box.innerHTML = items.map(item => `
+                <div class="telemetry-item">
+                    <span class="telemetry-label">${item.label}</span>
+                    <span class="telemetry-value">${item.value}</span>
+                </div>
+            `).join('');
+        }
+
+        function updateStatusIndicator(data) {
+            const indicator = document.getElementById('statusIndicator');
+            if (data.received_at && (Date.now() - new Date(data.received_at).getTime()) < 5000) {
+                indicator.className = 'status online';
+                indicator.textContent = '🟢 ESP32-CAM Online';
+            } else {
+                indicator.className = 'status offline';
+                indicator.textContent = '🔴 ESP32-CAM Offline (última: ' + (data.received_at ? new Date(data.received_at).toLocaleTimeString('es-ES') : 'nunca') + ')';
+            }
+        }
+
+        // Cargar galería
+        async function updateGallery() {
+            try {
+                const response = await fetch(`${API_BASE}/api/gallery`);
+                const files = await response.json();
+                
+                const gallery = document.getElementById('gallery');
+                if (files.length === 0) {
+                    gallery.innerHTML = '<p style="color: #999; text-align: center; grid-column: 1/-1;">Sin imágenes aún</p>';
+                    return;
+                }
+
+                gallery.innerHTML = files.map(file => `
+                    <div class="gallery-item" onclick="window.open('${API_BASE}/uploads/${file}', '_blank')">
+                        <img src="${API_BASE}/uploads/${file}" alt="${file}">
+                        <div class="gallery-item-info">${file}</div>
+                    </div>
+                `).join('');
+            } catch (err) {
+                console.error('Error cargando galería:', err);
+            }
+        }
+
+        // Enviar comandos
+        async function sendCommand(cmd) {
+            try {
+                const response = await fetch(`${API_BASE}/command`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain' },
+                    body: cmd
+                });
+                const text = await response.text();
+                console.log(`Comando enviado: ${cmd} -> ${text}`);
+            } catch (err) {
+                alert('Error: ' + err.message);
+            }
+        }
+
+        function sendPomodoro() {
+            const min = document.getElementById('pomodoroMin').value || '25';
+            sendCommand(`POMODORO ${min}`);
+        }
+
+        function sendAlarm() {
+            const hora = document.getElementById('alarmHora').value || '14:30';
+            sendCommand(`ALARMA ${hora}`);
+        }
+
+        function sendHablar() {
+            const audio = document.getElementById('customAudio').value || 'rep_inicio';
+            sendCommand(`HABLAR ${audio}`);
+        }
+
+        function sendCustomCommand() {
+            const cmd = document.getElementById('customCommand').value;
+            if (cmd.trim()) {
+                sendCommand(cmd.trim());
+                document.getElementById('customCommand').value = '';
+            }
+        }
+
+        // Inicializar
+        setInterval(updateTelemetry, 1000);
+        setInterval(updateGallery, 3000);
+        updateTelemetry();
+        updateGallery();
+    </script>
+</body>
+</html>
