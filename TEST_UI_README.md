@@ -2,9 +2,10 @@
 
 ## Descripción
 
-Esta es una interfaz web simple para probar el firmware del **ESP32-CAM** sin necesidad del ESP32-S3. 
+Esta es una interfaz web simple para probar el firmware del **ESP32-CAM** sin necesidad del ESP32-S3.
 
 Te permite:
+
 - Enviar comandos UDP (`FOTO`, `REPOSO`, `POMODORO`, `ALARMA`, etc.)
 - Ver telemetría en vivo (temperatura, humedad, movimiento, etc.)
 - Descargar y ver las imágenes capturadas
@@ -39,6 +40,7 @@ python Server_camera.py
 ```
 
 Deberías ver algo como:
+
 ```
 Iniciando servidor, esperando fotos del ESP32...
 [UDP] Escuchando telemetria en puerto 4210
@@ -48,6 +50,7 @@ Iniciando servidor, esperando fotos del ESP32...
 ### 5. Abrir la interfaz de pruebas
 
 Abre tu navegador en:
+
 ```
 http://localhost:5000/
 ```
@@ -56,21 +59,22 @@ http://localhost:5000/
 
 ## 🎮 Botones disponibles
 
-| Botón | Comando | Descripción |
-|-------|---------|-------------|
-| **REPOSO** | `REPOSO` | Modo reposo, muestra hora continua |
-| **SALUDAR** | `SALUDAR` | Envía saludo con audio |
-| **FOTO (Sin Flash)** | `FOTO 0` | Captura foto sin flash |
-| **FOTO (Con Flash)** | `FOTO 1` | Captura foto con flash |
-| **POMODORO** | `POMODORO <min>` | Inicia timer (default: 25 min) |
-| **ALARMA** | `ALARMA HH:MM` | Programa alarma (ej: `ALARMA 14:30`) |
-| **HABLAR** | `HABLAR <audio>` | Reproduce audio (ej: `HABLAR rep_inicio`) |
+| Botón                | Comando          | Descripción                               |
+| -------------------- | ---------------- | ----------------------------------------- |
+| **REPOSO**           | `REPOSO`         | Modo reposo, muestra hora continua        |
+| **SALUDAR**          | `SALUDAR`        | Envía saludo con audio                    |
+| **FOTO (Sin Flash)** | `FOTO 0`         | Captura foto sin flash                    |
+| **FOTO (Con Flash)** | `FOTO 1`         | Captura foto con flash                    |
+| **POMODORO**         | `POMODORO <min>` | Inicia timer (default: 25 min)            |
+| **ALARMA**           | `ALARMA HH:MM`   | Programa alarma (ej: `ALARMA 14:30`)      |
+| **HABLAR**           | `HABLAR <audio>` | Reproduce audio (ej: `HABLAR rep_inicio`) |
 
 ---
 
 ## 📊 Telemetría en vivo
 
 La interfaz muestra en tiempo real:
+
 - **Estado**: Estado actual del ESP (IDLE, REPOSO, POMODORO, etc.)
 - **Temperatura**: Sensor DHT11
 - **Humedad**: Sensor DHT11
@@ -86,6 +90,7 @@ La interfaz muestra en tiempo real:
 ## 📸 Galería
 
 Las imágenes capturadas se muestran automáticamente en la galería:
+
 1. Se guardan en `uploads/foto_YYYYMMDD_HHMMSS.jpg`
 2. Se redimensionan automáticamente a **400x272** (tamaño de pantalla LCD)
 3. Clickea cualquier imagen para verla en tamaño completo
@@ -126,14 +131,14 @@ uploads/
 
 ## 🔗 Endpoints HTTP disponibles
 
-| Endpoint | Método | Descripción |
-|----------|--------|-------------|
-| `/` | GET | Interfaz web |
-| `/command` | POST | Enviar comando UDP |
-| `/upload` | POST | Subir imagen (usado por ESP) |
-| `/uploads/<archivo>` | GET | Descargar imagen |
-| `/api/telemetry` | GET | Último registro en JSON |
-| `/api/gallery` | GET | Lista de fotos (JSON) |
+| Endpoint             | Método | Descripción                  |
+| -------------------- | ------ | ---------------------------- |
+| `/`                  | GET    | Interfaz web                 |
+| `/command`           | POST   | Enviar comando UDP           |
+| `/upload`            | POST   | Subir imagen (usado por ESP) |
+| `/uploads/<archivo>` | GET    | Descargar imagen             |
+| `/api/telemetry`     | GET    | Último registro en JSON      |
+| `/api/gallery`       | GET    | Lista de fotos (JSON)        |
 
 ---
 
