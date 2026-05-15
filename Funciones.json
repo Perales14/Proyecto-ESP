@@ -1,0 +1,119 @@
+{
+  "funciones": [
+    {
+      "id": 1,
+      "nombre": "Forzar Modo Reposo / Reloj",
+      "fase": "1.1",
+      "descripcion": "Se usa para mandarlo a dormir manualmente mediante voz",
+      "comando": "REPOSO",
+      "parametros": {
+        "requeridos": [],
+        "opcionales": [],
+        "nota": "Ninguno (se ignoran los demás)"
+      },
+      "efectoCAM": "Ignora el timeout normal, entra en reposo, atenúa la pantalla y muestra la hora continua"
+    },
+    {
+      "id": 2,
+      "nombre": "Iniciar Modo Pomodoro",
+      "fase": "1.2",
+      "descripcion": "Se activa por petición de voz como 'Quiero estudiar'",
+      "comando": "POMODORO",
+      "formato": "POMODORO <minutos>",
+      "ejemplo_uso": "POMODORO 25",
+      "parametros": {
+        "requeridos": [
+          {
+            "nombre": "minutos",
+            "tipo": "int",
+            "unidad": "minutos",
+            "descripcion": "Tiempo de trabajo en minutos",
+            "ejemplo": 25
+          }
+        ],
+        "opcionales": []
+      },
+      "efectoCAM": "Inicia un ciclo de trabajo con expresión de concentración, y al terminar pasa a modo descanso"
+    },
+    {
+      "id": 3,
+      "nombre": "Programar Alarma / Recordatorio",
+      "fase": "1.3",
+      "descripcion": "Para establecer alertas temporales",
+      "comando": "ALARMA",
+      "formato": "ALARMA HORA:MINUTO",
+      "ejemplo_uso": "ALARMA 14:30",
+      "parametros": {
+        "requeridos": [
+          {
+            "nombre": "hora_minuto",
+            "tipo": "string",
+            "formato": "HH:MM (24h)",
+            "ejemplo": "14:30"
+          }
+        ],
+        "opcionales": []
+      },
+      "efectoCAM": "Guarda la hora en memoria. Cuando el RTC coincida exactamente, interrumpirá el estado actual para emitir la alerta"
+    },
+    {
+      "id": 4,
+      "nombre": "Disparar Saludo por Wake-Word",
+      "fase": "2.1 (modificada)",
+      "descripcion": "El saludo natural se da por presencia (PIR), pero si la PC detecta que le dijiste 'Oye BMO' (Wake-Word), manda esto para que reaccione al instante",
+      "comando": "SALUDAR",
+      "parametros": {
+        "requeridos": [],
+        "opcionales": [],
+        "nota": "Ninguno adicional"
+      },
+      "efectoCAM": "Evalúa la hora, cambia la cara a atento/feliz y reproduce el audio de saludo correspondiente"
+    },
+    {
+      "id": 5,
+      "nombre": "Respuesta Híbrida LLM",
+      "fase": "3.1",
+      "descripcion": "Se usa cuando el modelo de lenguaje de la PC ya generó la respuesta y el archivo de audio TTS",
+      "comando": "HABLAR",
+      "formato": "HABLAR <url>",
+      "ejemplo_uso": "HABLAR http://IP_PC:5000/respuesta_tts.wav",
+      "parametros": {
+        "requeridos": [
+          {
+            "nombre": "url_audio",
+            "tipo": "string",
+            "descripcion": "URL completa del archivo de audio TTS",
+            "ejemplo": "http://IP_PC:5000/respuesta_tts.wav"
+          }
+        ],
+        "opcionales": []
+      },
+      "efectoCAM": "El ESP32-CAM recibe esto y lo retransmite inmediatamente por Serial al ESP32-S3 para que ejecute el streaming de audio",
+      "nota": "El cara_id se determina automáticamente por el LLM"
+    },
+    {
+      "id": 6,
+      "nombre": "Tomar Fotografía",
+      "fase": "3.2",
+      "descripcion": "Activado por un comando procesado por el LLM en la Laptop",
+      "comando": "FOTO",
+      "formato": "FOTO <flash>",
+      "ejemplo_uso": "FOTO 0 (sin flash) o FOTO 1 (con flash)",
+      "parametros": {
+        "requeridos": [
+          {
+            "nombre": "flash",
+            "tipo": "int",
+            "valores": {
+              "0": "sin flash",
+              "1": "con flash"
+            },
+            "ejemplo": 0
+          }
+        ],
+        "opcionales": []
+      },
+      "efectoCAM": "Captura el frame en JPEG, lo envía a la red hacia la Laptop y opcionalmente dibuja el 'flash' en la TFT"
+    }
+  ]
+}

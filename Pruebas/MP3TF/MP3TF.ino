@@ -1,3 +1,5 @@
+NO FUNCIONAL CREO PARA EL MP3 TF
+
 #include "Arduino.h"
 #include "Audio.h"
 #include "SD.h"
