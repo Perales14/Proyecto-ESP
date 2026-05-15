@@ -10,6 +10,7 @@
 #include "esp_camera.h"
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WiFiUdp.h>
 
 TelemetriaBMO sensores;
 ComandoBMO comandos;
@@ -44,10 +45,16 @@ unsigned long lastEventoUnicoMs = 0;
 EstadoSistema ultimoEventoUnico = EstadoSistema::Idle;
 const unsigned long EVENTO_UNICO_COOLDOWN_MS = 500;  // evitar duplicados en el mismo segundo
 
+unsigned long lastTelemetriaUdpMs = 0;
+const unsigned long TELEMETRIA_UDP_INTERVAL_MS = 1000;
+
 // --- RED Y SERVIDOR PARA SUBIDA DE FOTO ---
 const char *WIFI_SSID = "TU_WIFI";
 const char *WIFI_PASSWORD = "TU_PASSWORD";
 String CAMERA_UPLOAD_ENDPOINT = "http://10.82.166.174:5000/upload";
+IPAddress PC_IP(10, 82, 166, 174);
+const uint16_t UDP_TELEMETRIA_PORT = 4210;
+const uint16_t UDP_COMANDOS_PORT = 4211;
 
 // --- ESTADO ASINCRONO DE FOTO ---
 volatile bool fotoSolicitudPendiente = false;
@@ -56,6 +63,7 @@ volatile bool fotoResultadoListo = false;
 volatile int fotoUltimoHttpCode = 0;
 char fotoUltimaUrl[256] = { 0 };
 portMUX_TYPE fotoMux = portMUX_INITIALIZER_UNLOCKED;
+WiFiUDP udpBmo;
 
 // --- PINES ASIGNADOS ---
 #define DHT_PIN 13
@@ -147,6 +155,29 @@ bool terminaEnImagenJpeg(const String &texto) {
   String t = texto;
   t.toLowerCase();
   return t.endsWith(".jpeg") || t.endsWith(".jpg");
+}
+
+String estadoSistemaToString(EstadoSistema estado) {
+  switch (estado) {
+    case EstadoSistema::Idle:
+      return "IDLE";
+    case EstadoSistema::Reposo:
+      return "REPOSO";
+    case EstadoSistema::Pomodoro:
+      return "POMODORO";
+    case EstadoSistema::Alarma:
+      return "ALARMA";
+    case EstadoSistema::Saludar:
+      return "SALUDAR";
+    case EstadoSistema::Hablar:
+      return "HABLAR";
+    case EstadoSistema::Foto:
+      return "FOTO";
+    case EstadoSistema::Imagen:
+      return "IMAGEN";
+    default:
+      return "DESCONOCIDO";
+  }
 }
 
 void extraerComandoYParametro(const String &entrada, String &keyword, String &parametro) {
@@ -363,6 +394,56 @@ void enviarComandoAlS3() {
   String json = crearJsonComando(comandos);
   Serial.println(json);
   Serial1.println(json);
+}
+
+String serializarTelemetriaPlano() {
+  String mensaje = "SENSORES|";
+  mensaje += "estado=" + estadoSistemaToString(estadoActual);
+  mensaje += "|temp=" + String(sensores.temperatura, 1);
+  mensaje += "|hum=" + String(sensores.humedad, 1);
+  mensaje += "|hora=" + String(sensores.hora);
+  mensaje += "|min=" + String(sensores.minuto);
+  mensaje += "|mov=" + String(sensores.movimientoDetectado ? 1 : 0);
+  mensaje += "|golpe=" + String(sensores.maltratoDetectado ? 1 : 0);
+  mensaje += "|wifi=" + String(WiFi.status() == WL_CONNECTED ? 1 : 0);
+  return mensaje;
+}
+
+void enviarTelemetriaUDP() {
+  if (WiFi.status() != WL_CONNECTED) {
+    return;
+  }
+
+  String mensaje = serializarTelemetriaPlano();
+  udpBmo.beginPacket(PC_IP, UDP_TELEMETRIA_PORT);
+  udpBmo.print(mensaje);
+  udpBmo.endPacket();
+}
+
+void procesarComandosUDP() {
+  int packetSize = udpBmo.parsePacket();
+  if (packetSize <= 0) {
+    return;
+  }
+
+  String mensaje = "";
+  while (udpBmo.available()) {
+    mensaje += (char)udpBmo.read();
+  }
+  mensaje.trim();
+
+  if (mensaje.length() == 0) {
+    return;
+  }
+
+  Serial.print("[UDP RX] ");
+  Serial.println(mensaje);
+
+  bool ok = actualizarEstadoYComandoPersistente(mensaje);
+  String respuesta = ok ? "ACK|OK|" + mensaje : "ACK|ERROR|" + mensaje;
+  udpBmo.beginPacket(udpBmo.remoteIP(), udpBmo.remotePort());
+  udpBmo.print(respuesta);
+  udpBmo.endPacket();
 }
 
 camera_fb_t *tomar_foto() {
@@ -724,8 +805,13 @@ void actuarSegunEstado() {
 void loop() {
   // Leer sensores y evaluar eventos periódicamente
   lecturaSensores();
+  procesarComandosUDP();
   evaluarEventos();
   actuarSegunEstado();
+  if (millis() - lastTelemetriaUdpMs >= TELEMETRIA_UDP_INTERVAL_MS) {
+    enviarTelemetriaUDP();
+    lastTelemetriaUdpMs = millis();
+  }
   delay(1000);  // evaluar cada segundo
 }
 
@@ -763,6 +849,11 @@ void setup() {
     Serial.println("Camara inicializada");
   }
   conectarWiFiParaCamara();
+  if (WiFi.status() == WL_CONNECTED) {
+    udpBmo.begin(UDP_COMANDOS_PORT);
+    Serial.print("UDP escuchando en puerto ");
+    Serial.println(UDP_COMANDOS_PORT);
+  }
 
   // ========== TAREA DE CAMARA EN CORE 0 ==========
   xTaskCreatePinnedToCore(
