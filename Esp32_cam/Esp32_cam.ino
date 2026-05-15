@@ -69,6 +69,7 @@ WiFiUDP udpBmo;
 #define DHT_PIN 13
 #define PIR_PIN 2
 #define DHT_TYPE DHT11
+#define FLASH_PIN 4  // <--- Añade esto aquí
 
 // Pines camara AI Thinker
 #define PWDN_GPIO_NUM 32
@@ -446,7 +447,29 @@ void procesarComandosUDP() {
   udpBmo.endPacket();
 }
 
+// camera_fb_t *tomar_foto() {
+//   return esp_camera_fb_get();
+// }
+
 camera_fb_t *tomar_foto() {
+  // 1. Crear un puntero temporal para tirar los cuadros viejos
+  camera_fb_t *fb_antiguo = NULL;
+  
+  // 2. Como fb_count es 2, hacemos un ciclo para vaciar los buffers acumulados
+  int limite = 1;
+  if(psramFound()){
+    limite++;
+  }
+  for (int i = 0; i < limite; i++) {
+    fb_antiguo = esp_camera_fb_get();
+    if (fb_antiguo) {
+      esp_camera_fb_return(fb_antiguo); // Lo tomamos y lo devolvemos vacío inmediatamente
+      fb_antiguo = NULL;
+    }
+    vTaskDelay(10 / portTICK_PERIOD_MS); // Un respiro mínimo para el hardware
+  }
+
+  // 3. Ahora que el buffer está limpio, tomamos la foto real y fresca
   return esp_camera_fb_get();
 }
 
@@ -500,7 +523,16 @@ void tareaCamaraCore0(void *parameter) {
     portEXIT_CRITICAL(&fotoMux);
 
     if (haySolicitud) {
+      bool usarFlash = (comandos.texto == "1");
+
+      if (usarFlash) {
+        digitalWrite(FLASH_PIN, HIGH);
+        vTaskDelay(150 / portTICK_PERIOD_MS);  // Esperar a que el flash ilumine bien
+      }
       camera_fb_t *fb = tomar_foto();
+      if (usarFlash) {
+        digitalWrite(FLASH_PIN, LOW);
+      }
       String url;
       int httpCode = 0;
       bool exito = subir_foto(fb, url, httpCode);
@@ -842,6 +874,10 @@ void setup() {
   pinMode(PIR_PIN, INPUT);
   // Descomentar si necesitas interrupción:
   // attachInterrupt(digitalPinToInterrupt(PIR_PIN), isr_pir, CHANGE);
+
+  // ========== INICIALIZAR FLASH ==========
+  pinMode(FLASH_PIN, OUTPUT);
+  digitalWrite(FLASH_PIN, LOW);  // Asegurar que empiece apagado
 
   // ========== INICIALIZAR CAMARA + WIFI ==========
   bool camaraOK = configurarCamara();
