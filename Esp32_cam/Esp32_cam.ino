@@ -16,6 +16,7 @@ unsigned long lastSaludoMs = 0;
 unsigned long lastTempMs = 0;
 unsigned long lastMaltratoMs = 0;
 bool pirPrevState = false;
+bool rtcDisponible = false;
 
 const unsigned long SALUDO_COOLDOWN_MS = 60000; // 1 minuto
 const unsigned long TEMP_COOLDOWN_MS = 60000;   // 1 minuto
@@ -258,7 +259,7 @@ void lecturaSensores(){
   }
 
   // ========== RTC: Hora y Minuto ==========
-  if (rtc.begin()) {  // Verificar que RTC esté disponible
+  if (rtcDisponible) {
     DateTime ahora = rtc.now();
     sensores.hora = ahora.hour();
     sensores.minuto = ahora.minute();
@@ -285,7 +286,7 @@ void evaluarEventos() {
   unsigned long now = millis();
 
   // 1) Saludo por proximidad: detectar flanco de subida del PIR
-  bool pirState = digitalRead(PIR_PIN) == HIGH;
+  bool pirState = sensores.movimientoDetectado;
   if (pirState && !pirPrevState && (now - lastSaludoMs >= SALUDO_COOLDOWN_MS)) {
     if (actualizarEstadoYComandoPersistente("SALUDAR")) {
       lastSaludoMs = now;
@@ -295,8 +296,15 @@ void evaluarEventos() {
 
   // 2) Temperatura ambiente: notificar si supera umbral y respeta cooldown
   const float TEMP_THRESHOLD = 30.0; // grados Celsius
+  const float TEMP_D_THRESHOLD = 18.0; // grados Celsius
   if (sensores.temperatura >= TEMP_THRESHOLD && (now - lastTempMs >= TEMP_COOLDOWN_MS)) {
     String cmd = String("HABLAR ") + ArchivoAudio::CLIMA_CAL;
+    if (actualizarEstadoYComandoPersistente(cmd)) {
+      lastTempMs = now;
+    }
+  }
+  else if (sensores.temperatura <= TEMP_D_THRESHOLD && (now - lastTempMs >= TEMP_COOLDOWN_MS)) {
+    String cmd = String("HABLAR ") + ArchivoAudio::CLIMA_FRIO;
     if (actualizarEstadoYComandoPersistente(cmd)) {
       lastTempMs = now;
     }
@@ -337,7 +345,8 @@ void setup(){
   }
   
   // ========== INICIALIZAR RTC ==========
-  if (!rtc.begin()) {
+  rtcDisponible = rtc.begin();
+  if (!rtcDisponible) {
     Serial.println("ERROR: RTC no detectado!");
   }
   

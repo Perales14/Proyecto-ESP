@@ -4,6 +4,9 @@ namespace ArchivoAudio {
     constexpr const char* SALUDO_AM   = "saludo_am.mp3";
     constexpr const char* SALUDO_CAS  = "saludo_cas.mp3";
 
+    // 2. Reposo
+    constexpr const char* REP_INICIO  = "rep_inicio.mp3";
+
     // 2. Productividad y Tiempo [cite: 14, 15, 16, 20, 24]
     constexpr const char* POM_INICIO  = "pom_inicio.mp3";
     constexpr const char* POM_FIN     = "pom_fin.mp3";
