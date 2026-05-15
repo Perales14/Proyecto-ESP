@@ -49,10 +49,10 @@ unsigned long lastTelemetriaUdpMs = 0;
 const unsigned long TELEMETRIA_UDP_INTERVAL_MS = 1000;
 
 // --- RED Y SERVIDOR PARA SUBIDA DE FOTO ---
-const char *WIFI_SSID = "TU_WIFI";
-const char *WIFI_PASSWORD = "TU_PASSWORD";
-String CAMERA_UPLOAD_ENDPOINT = "http://10.82.166.174:5000/upload";
-IPAddress PC_IP(10, 82, 166, 174);
+const char *WIFI_SSID = "A1";
+const char *WIFI_PASSWORD = "noyc8191";
+String CAMERA_UPLOAD_ENDPOINT = "http://10.38.231.174:5000/upload";
+IPAddress PC_IP(10, 38, 231, 174);
 const uint16_t UDP_TELEMETRIA_PORT = 4210;
 const uint16_t UDP_COMANDOS_PORT = 4211;
 
