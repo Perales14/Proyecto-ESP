@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import sys
 import time
+import unicodedata
 import wave
 from pathlib import Path
 
@@ -76,6 +77,27 @@ MAX_RECORD_SECONDS = 20
 POST_PROCESS = "ollama"  # "none" | "stt_only" | "ollama"
 OLLAMA_URL = "http://127.0.0.1:11434"
 OLLAMA_MODEL = "llama3.1:latest"
+
+VOICEBOX_URL = "http://127.0.0.1:17493"
+VOICEBOX_PROFILE_NAME = "Bmo en Espanol"
+VOICEBOX_ENGINE = "qwen"
+VOICEBOX_MODEL_SIZE = "1.7B"
+VOICEBOX_LANGUAGE = "es"
+VOICEBOX_EFFECTS_CHAIN = [
+    {
+        "type": "chorus",
+        "enabled": True,
+        "params": {
+            "rate_hz": 0.2,
+            "depth": 1.0,
+            "feedback": 0.35,
+            "centre_delay_ms": 7.0,
+            "mix": 0.5,
+        },
+    }
+]
+VOICEBOX_POLL_INTERVAL = 0.6
+VOICEBOX_POLL_TIMEOUT = 120.0
 
 OUTPUT_DIR = Path(__file__).with_name("captures")
 OUTPUT_DIR.mkdir(exist_ok=True)
@@ -371,7 +393,7 @@ def transcribe_with_whisper(pcm: bytes) -> str:
 def send_to_ollama(prompt: str):
     if requests is None:
         print("Missing dependency: requests")
-        return
+        return ""
     payload = {
         "model": OLLAMA_MODEL,
         "prompt": prompt,
@@ -382,9 +404,126 @@ def send_to_ollama(prompt: str):
         r.raise_for_status()
         data = r.json()
         print("[Ollama] Response:")
-        print(data.get("response", ""))
+        response_text = data.get("response", "")
+        print(response_text)
+        return response_text
     except Exception as exc:
         print(f"Ollama error: {exc}")
+        return ""
+
+
+def normalize_profile_name(value: str) -> str:
+    normalized = unicodedata.normalize("NFKD", value)
+    return "".join(ch for ch in normalized if not unicodedata.combining(ch)).lower().strip()
+
+
+def get_voicebox_profile_id() -> str | None:
+    if requests is None:
+        print("Missing dependency: requests")
+        return None
+    try:
+        r = requests.get(f"{VOICEBOX_URL}/profiles", timeout=10)
+        r.raise_for_status()
+        profiles = r.json()
+    except Exception as exc:
+        print(f"Voicebox error (profiles): {exc}")
+        return None
+
+    target = normalize_profile_name(VOICEBOX_PROFILE_NAME)
+    for profile in profiles:
+        name = str(profile.get("name", ""))
+        if normalize_profile_name(name) == target:
+            return profile.get("id")
+
+    print(f"Voicebox profile not found: {VOICEBOX_PROFILE_NAME}")
+    return None
+
+
+def wait_for_voicebox_generation(generation_id: str) -> dict | None:
+    if requests is None:
+        print("Missing dependency: requests")
+        return None
+    deadline = time.time() + VOICEBOX_POLL_TIMEOUT
+    while time.time() < deadline:
+        try:
+            r = requests.get(f"{VOICEBOX_URL}/history/{generation_id}", timeout=10)
+            if r.status_code == 404:
+                time.sleep(VOICEBOX_POLL_INTERVAL)
+                continue
+            r.raise_for_status()
+            data = r.json()
+        except Exception as exc:
+            print(f"Voicebox error (status): {exc}")
+            time.sleep(VOICEBOX_POLL_INTERVAL)
+            continue
+
+        status = data.get("status")
+        if status == "completed":
+            return data
+        if status == "failed":
+            print(f"Voicebox generation failed: {data.get('error', 'unknown error')}")
+            return None
+
+        time.sleep(VOICEBOX_POLL_INTERVAL)
+
+    print("Voicebox generation timed out.")
+    return None
+
+
+def download_voicebox_audio(generation_id: str) -> bytes:
+    if requests is None:
+        print("Missing dependency: requests")
+        return b""
+    try:
+        r = requests.get(f"{VOICEBOX_URL}/audio/{generation_id}", timeout=60)
+        r.raise_for_status()
+        return r.content
+    except Exception as exc:
+        print(f"Voicebox error (audio): {exc}")
+        return b""
+
+
+def send_to_voicebox(text: str) -> Path | None:
+    if requests is None:
+        print("Missing dependency: requests")
+        return None
+    profile_id = get_voicebox_profile_id()
+    if not profile_id:
+        return None
+
+    payload = {
+        "profile_id": profile_id,
+        "text": text,
+        "language": VOICEBOX_LANGUAGE,
+        "engine": VOICEBOX_ENGINE,
+        "model_size": VOICEBOX_MODEL_SIZE,
+        "effects_chain": VOICEBOX_EFFECTS_CHAIN,
+    }
+    try:
+        r = requests.post(f"{VOICEBOX_URL}/generate", json=payload, timeout=60)
+        r.raise_for_status()
+        generation = r.json()
+    except Exception as exc:
+        print(f"Voicebox error (generate): {exc}")
+        return None
+
+    generation_id = generation.get("id")
+    if not generation_id:
+        print("Voicebox error: missing generation id.")
+        return None
+
+    if not wait_for_voicebox_generation(generation_id):
+        return None
+
+    audio = download_voicebox_audio(generation_id)
+    if not audio:
+        return None
+
+    ts = time.strftime("%Y%m%d_%H%M%S")
+    out_path = OUTPUT_DIR / f"BMO_{ts}.wav"
+    out_path.write_bytes(audio)
+    print(f"Saved Voicebox audio: {out_path}")
+    return out_path
 
 
 def main():
@@ -416,7 +555,9 @@ def main():
 
     print(f"Transcripcion: {transcript}")
 
-    send_to_ollama(transcript)
+    response_text = send_to_ollama(transcript)
+    if response_text:
+        send_to_voicebox(response_text)
 
     return 0
 
