@@ -1,2 +1,8 @@
 Flask
 pillow
+requests
+sounddevice
+vosk
+webrtcvad
+faster-whisper
+numpy

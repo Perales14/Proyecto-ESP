@@ -42,6 +42,8 @@ const char *WIFI_PASSWORD = "noyc8191";
 #define COLOR_WHITE 0xFFFF
 #define COLOR_BLUE 0x001F
 #define COLOR_GRAY 0x8410
+#define BMO_TEAL 0x667B
+#define BMO_BLACK COLOR_BLACK
 
 // --- DISPLAY BUS ---
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
@@ -68,6 +70,8 @@ static uint8_t bmpRow[(TFT_WIDTH * 3) + 4];
 
 bool sdOK = false;
 String serialBuffer = "";
+
+bool isAsleep = false;
 
 int last_face = -1;
 String last_text = "";
@@ -265,8 +269,8 @@ bool drawBmp24Flexible(const char *path) {
 }
 
 void drawFaceText(const char *label) {
-	gfx->fillScreen(COLOR_BLACK);
-	gfx->setTextColor(COLOR_WHITE);
+	gfx->fillScreen(BMO_TEAL);
+	gfx->setTextColor(BMO_BLACK);
 	gfx->setTextSize(3);
 	gfx->setCursor(20, 30);
 	gfx->println("Cara:");
@@ -299,29 +303,22 @@ void drawFace(int faceId) {
 	if (faceId == last_face) return;
 	last_face = faceId;
 
-	if (sdOK) {
-		const char *path = faceToPath(faceId);
-		if (path[0] != '\0' && SD.exists(path)) {
-			if (drawBmp24Flexible(path)) return;
-		}
-	}
-
-	// Fallback a texto
+	// Dibujar por codigo (sin BMPs)
 	switch (faceId) {
-		case REPOSO: drawFaceText("REPOSO"); break;
-		case FELIZ: drawFaceText("FELIZ"); break;
-		case ATENTO: drawFaceText("ATENTO"); break;
-		case DUDOSO: drawFaceText("DUDOSO"); break;
-		case HABLANDO: drawFaceText("HABLANDO"); break;
-		case SONOLIENTO: drawFaceText("SONOLIENTO"); break;
-		case CONCENTRADO: drawFaceText("CONCENTRADO"); break;
-		case ALERTA: drawFaceText("ALERTA"); break;
-		case SUDANDO: drawFaceText("SUDANDO"); break;
-		case TEMBLANDO: drawFaceText("TEMBLANDO"); break;
-		case MAREADO: drawFaceText("MAREADO"); break;
-		case ENOJADO: drawFaceText("ENOJADO"); break;
-		case SORPRENDIDO: drawFaceText("SORPRENDIDO"); break;
-		case FLASH: drawFaceText("FLASH"); break;
+		case REPOSO: mostrarCaraReposo(); break;
+		case FELIZ: mostrarCaraFeliz(); break;
+		case ATENTO: mostrarCaraAtento(); break;
+		case DUDOSO: mostrarCaraDudosa(); break;
+		case HABLANDO: mostrarCaraHablando(); break;
+		case SONOLIENTO: mostrarCaraSonoliento(); break;
+		case CONCENTRADO: mostrarCaraConcentrado(); break;
+		case ALERTA: mostrarCaraAlerta(); break;
+		case SUDANDO: mostrarCaraSudando(); break;
+		case TEMBLANDO: mostrarCaraTemblando(); break;
+		case MAREADO: mostrarCaraMareado(); break;
+		case ENOJADO: mostrarCaraEnojado(); break;
+		case SORPRENDIDO: mostrarCaraSorprendido(); break;
+		case FLASH: mostrarCaraFlash(); break;
 		default: drawFaceText("DESCONOCIDO"); break;
 	}
 }
@@ -330,8 +327,8 @@ void drawTextOverlay(const String &text) {
 	if (text == last_text) return;
 	last_text = text;
 
-	gfx->fillRect(0, TFT_HEIGHT - 40, TFT_WIDTH, 40, COLOR_BLACK);
-	gfx->setTextColor(COLOR_WHITE);
+	gfx->fillRect(0, TFT_HEIGHT - 40, TFT_WIDTH, 40, BMO_TEAL);
+	gfx->setTextColor(BMO_BLACK);
 	gfx->setTextSize(2);
 	gfx->setCursor(10, TFT_HEIGHT - 30);
 	gfx->println(text);
@@ -407,7 +404,11 @@ void showImageFromUrl(const String &url) {
 
 void handleComando(const ComandoBMO &cmd) {
 	// brillo y volumen
-	setBrightness(cmd.brillo);
+	int brillo = cmd.brillo;
+	if (cmd.cara == REPOSO) {
+		brillo = 25;
+	}
+	setBrightness(brillo);
 
 	int vol = map(cmd.volumen, 0, 100, 0, 21);
 	if (vol != last_volume) {
@@ -438,18 +439,22 @@ void handleComando(const ComandoBMO &cmd) {
 }
 
 void readSerialCommands() {
-	while (Serial1.available() > 0) {
-		char c = (char)Serial1.read();
+	while (Serial.available() > 0) {
+		char c = (char)Serial.read();
 		if (c == '\n') {
 			String line = serialBuffer;
 			serialBuffer = "";
 			line.trim();
 			if (line.length() > 0) {
 				ComandoBMO cmd;
+        Serial.println("Leyendo comando1;");
 				if (cargarComandoDesdeJson(line, cmd)) {
+          Serial.print("Comando: ");
+          String a = crearJsonComando(cmd);
+          Serial.println(a);
 					handleComando(cmd);
 				} else {
-					Serial.println("JSON invalido en Serial1");
+					Serial.println("JSON invalido en Serial");
 				}
 			}
 		} else if (c != '\r') {
@@ -463,7 +468,7 @@ void readSerialCommands() {
 
 void setup() {
 	Serial.begin(115200);
-	Serial1.begin(115200, SERIAL_8N1, UART_RX, UART_TX);
+	
 
 	// ledcSetup(0, 5000, 8);
 	// ledcAttach(LCD_BL, 0, );
@@ -481,13 +486,184 @@ void setup() {
 	audio.setVolume(19);
 
 	gfx->fillScreen(COLOR_BLACK);
-	gfx->setTextColor(COLOR_WHITE);
-	gfx->setTextSize(2);
-	gfx->setCursor(10, 10);
-	gfx->println("ESP32-S3 listo");
+	mostrarCaraFeliz();
+  Serial.println("Leyendo comando1;");
 }
 
 void loop() {
 	readSerialCommands();
 	audio.loop();
+}
+
+//Agregados:
+// --- Función Auxiliar ---
+// Llama a esto al inicio de cada cara para resetear el lienzo
+void prepararCara() {
+  isAsleep = false;
+  digitalWrite(LCD_BL, HIGH); // O analogWrite(LCD_BL, 255) según prefieras
+  gfx->fillScreen(BMO_TEAL);
+}
+
+void drawMouthSmile(int x, int y, int r) {
+	gfx->fillCircle(x, y, r, BMO_BLACK);
+	gfx->fillRect(x - r, y - r, r * 2, r, BMO_TEAL);
+}
+
+void drawMouthFrown(int x, int y, int r) {
+	gfx->fillCircle(x, y, r, BMO_BLACK);
+	gfx->fillRect(x - r, y, r * 2, r, BMO_TEAL);
+}
+
+// --- Expresiones de BMO ---
+
+void mostrarCaraReposo() {
+  prepararCara();
+  // Ojos estándar
+  gfx->fillCircle(160, 110, 25, BMO_BLACK); 
+  gfx->fillCircle(320, 110, 25, BMO_BLACK); 
+  // Boca recta, pequeña y serena
+  gfx->fillRect(220, 155, 40, 5, BMO_BLACK);
+}
+
+void mostrarCaraFeliz() {
+  prepararCara();
+  gfx->fillCircle(160, 110, 25, BMO_BLACK);
+  gfx->fillCircle(320, 110, 25, BMO_BLACK);
+	// Boca sonriente (sin doble arco)
+	drawMouthSmile(240, 155, 28);
+}
+
+void mostrarCaraAtento() {
+  prepararCara();
+  // Ojos más grandes y redondos
+  gfx->fillCircle(160, 110, 32, BMO_BLACK); 
+  gfx->fillCircle(320, 110, 32, BMO_BLACK); 
+  // Boca pequeñita (como un "o" de curiosidad)
+  gfx->fillCircle(240, 160, 6, BMO_BLACK);
+}
+
+void mostrarCaraDudosa() {
+  prepararCara();
+  // Ojo izquierdo normal
+  gfx->fillCircle(160, 110, 25, BMO_BLACK);
+  // Ojo derecho entrecerrado (rectángulo)
+  gfx->fillRect(290, 105, 60, 10, BMO_BLACK);
+  // Boca de lado
+  gfx->fillRect(210, 160, 40, 6, BMO_BLACK);
+}
+
+void mostrarCaraHablando() {
+  prepararCara();
+  gfx->fillCircle(160, 110, 25, BMO_BLACK);
+  gfx->fillCircle(320, 110, 25, BMO_BLACK);
+  // Boca abierta (un rectángulo redondeado para simular que habla)
+  gfx->fillRoundRect(210, 150, 60, 30, 10, BMO_BLACK);
+}
+
+void mostrarCaraSonoliento() {
+  prepararCara();
+  // Ojos (mitad tapados por el color de fondo para simular párpados pesados)
+  gfx->fillCircle(160, 115, 25, BMO_BLACK);
+  gfx->fillCircle(320, 115, 25, BMO_BLACK);
+  gfx->fillRect(130, 80, 220, 35, BMO_TEAL); // "Borra" la mitad superior
+  // Boca chiquita y relajada
+  gfx->fillRect(230, 165, 20, 4, BMO_BLACK);
+}
+
+void mostrarCaraConcentrado() {
+  prepararCara();
+  // Ojos un poco más juntos
+  gfx->fillCircle(180, 110, 20, BMO_BLACK);
+  gfx->fillCircle(300, 110, 20, BMO_BLACK);
+  // Boca comprimida
+  gfx->fillRect(225, 150, 30, 3, BMO_BLACK);
+}
+
+void mostrarCaraAlerta() {
+  prepararCara();
+  // Ojos enormes
+  gfx->fillCircle(160, 110, 40, BMO_BLACK);
+  gfx->fillCircle(320, 110, 40, BMO_BLACK);
+  // Cejas levantadas (líneas gruesas arriba de los ojos)
+  gfx->fillRect(130, 50, 60, 8, BMO_BLACK);
+  gfx->fillRect(290, 50, 60, 8, BMO_BLACK);
+  // Boca en "O" recta
+  gfx->fillRoundRect(225, 160, 30, 15, 5, BMO_BLACK);
+}
+
+void mostrarCaraSudando() {
+  prepararCara();
+  // Ojos normales
+  gfx->fillCircle(160, 110, 25, BMO_BLACK);
+  gfx->fillCircle(320, 110, 25, BMO_BLACK);
+  // Boca nerviosa (recta y un poco más larga)
+  gfx->fillRect(210, 160, 60, 5, BMO_BLACK);
+  
+  // Gota de sudor (triángulo + círculo usando azul claro o blanco)
+  gfx->fillTriangle(380, 60, 370, 80, 390, 80, COLOR_WHITE);
+  gfx->fillCircle(380, 80, 10, COLOR_WHITE);
+}
+
+void mostrarCaraTemblando() {
+  prepararCara();
+  // Ojos desfasados para simular vibración
+  gfx->fillCircle(162, 108, 25, BMO_BLACK);
+  gfx->fillCircle(318, 112, 25, BMO_BLACK);
+  // Boca en Zig-Zag (simulada con bloques escalonados)
+  gfx->fillRect(210, 155, 15, 5, BMO_BLACK);
+  gfx->fillRect(225, 160, 15, 5, BMO_BLACK);
+  gfx->fillRect(240, 155, 15, 5, BMO_BLACK);
+  gfx->fillRect(255, 160, 15, 5, BMO_BLACK);
+}
+
+void mostrarCaraMareado() {
+  prepararCara();
+  // Ojo izquierdo: espiral/círculos concéntricos
+  gfx->fillCircle(160, 110, 30, BMO_BLACK);
+  gfx->fillCircle(160, 110, 20, BMO_TEAL);
+  gfx->fillCircle(160, 110, 10, BMO_BLACK);
+  
+  // Ojo derecho: tamaño distinto y chueco
+  gfx->fillCircle(320, 120, 18, BMO_BLACK);
+  
+  // Boca torcida
+  gfx->fillTriangle(210, 160, 270, 150, 270, 155, BMO_BLACK);
+}
+
+void mostrarCaraEnojado() {
+  prepararCara();
+  gfx->fillCircle(160, 110, 28, BMO_BLACK);
+  gfx->fillCircle(320, 110, 28, BMO_BLACK);
+  
+  // Cejas fruncidas (Triángulos del color del fondo que "cortan" el ojo en diagonal)
+  gfx->fillTriangle(120, 70, 190, 115, 120, 115, BMO_TEAL);
+  gfx->fillTriangle(360, 70, 290, 115, 360, 115, BMO_TEAL);
+  
+	// Boca en arco hacia abajo (sin doble arco)
+	drawMouthFrown(240, 175, 26);
+}
+
+void mostrarCaraSorprendido() {
+  prepararCara();
+  // Ojos pequeños como puntos
+  gfx->fillCircle(160, 100, 15, BMO_BLACK);
+  gfx->fillCircle(320, 100, 15, BMO_BLACK);
+  // Boca O gigante
+  gfx->fillCircle(240, 160, 30, BMO_BLACK);
+  gfx->fillCircle(240, 160, 20, BMO_TEAL); // Hueco de la boca
+}
+
+void mostrarCaraFlash() {
+  prepararCara();
+  // Estrellas/Destellos en lugar de ojos ("^ ^")
+  // Ojo Izquierdo
+  gfx->fillTriangle(160, 80, 140, 120, 180, 120, BMO_BLACK);
+  gfx->fillTriangle(160, 130, 140, 90, 180, 90, BMO_TEAL); // Corte inferior
+  
+  // Ojo Derecho
+  gfx->fillTriangle(320, 80, 300, 120, 340, 120, BMO_BLACK);
+  gfx->fillTriangle(320, 130, 300, 90, 340, 90, BMO_TEAL); // Corte inferior
+  
+	// Boca de asombro feliz (sin doble arco)
+	drawMouthSmile(240, 150, 20);
 }
